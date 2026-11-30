@@ -46,7 +46,7 @@ VALID_ACTIONS = {"ACCEPT", "COUNTER", "REJECT"}
 
 _PERSONALITY_STEP_RATES: dict[str, float] = {
     "aggressive": 0.15,
-    "balanced": 0.25,
+    "balanced": 0.50,
     "risk-averse": 0.30,
     "collaborative": 0.35,
 }
@@ -336,7 +336,7 @@ class BuyerAgent(BaseNegotiationAgent):
             }
 
         gap = ceiling - anchor
-        min_step = (self.max_budget - self.target_price) * 0.05
+        min_step = (self.max_budget - self.target_price) * 0.20
         proposed = anchor + max(gap * step_rate, min_step, 1.0)
         proposed = min(proposed, self.max_budget)
 
@@ -481,7 +481,7 @@ class SellerAgent(BaseNegotiationAgent):
             }
 
         gap = anchor - floor
-        min_step = (self.asking_price - self.min_price) * 0.05
+        min_step = (self.asking_price - self.min_price) * 0.20
         proposed = anchor - max(gap * step_rate, min_step, 1.0)
         proposed = max(proposed, self.min_price)
 
