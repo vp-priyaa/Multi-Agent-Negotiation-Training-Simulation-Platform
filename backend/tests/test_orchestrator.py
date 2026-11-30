@@ -298,6 +298,7 @@ def test_invalid_action_and_configuration():
         "offer": 45000,
         "action": "COUNTER",
     })
+    
 
     orchestrator = NegotiationOrchestrator(
         buyer, seller, MockEvaluator(), max_rounds=2
