@@ -11,16 +11,16 @@ export default function SimulationMode() {
   const navigate = useNavigate();
 
   const [mode, setMode] = useState("human");
-  const [scenario, setScenario] = useState("Salary Negotiation");
+const [scenario, setScenario] = useState("Vendor Pricing Negotiation");
   const [rounds, setRounds] = useState(5);
   const [agents, setAgents] = useState(["Alex Morgan", "Sarah Chen"]);
   const [started, setStarted] = useState(false);
 
   const availableScenarios = [
-    "Salary Negotiation",
-    "Vendor Agreement",
-    "Workplace Conflict",
-  ];
+  "Vendor Pricing Negotiation",
+  "Job Offer Negotiation",
+  "Project Budget Allocation",
+];
 
   const availableAgents = [
     "Alex Morgan",
