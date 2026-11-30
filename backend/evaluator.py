@@ -20,7 +20,6 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 import math
 
-
 class RuleBasedEvaluator:
     """Evaluates agent responses using rule-based logic.
 
