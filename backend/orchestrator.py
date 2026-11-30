@@ -48,7 +48,7 @@ from typing import Any, Dict, List, Optional
 class NegotiationOrchestrator:
     """Run a buyer-versus-seller negotiation from start to termination."""
 
-    # Negotiation status values
+    # Negotiation status values.
     NOT_STARTED = "NOT_STARTED"
     IN_PROGRESS = "IN_PROGRESS"
     AGREEMENT_REACHED = "AGREEMENT_REACHED"
