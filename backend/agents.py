@@ -16,9 +16,11 @@ Expected response format:
 from __future__ import annotations
 
 import math
+import logging
 from typing import Any, Callable, Mapping, Sequence
 
-try:
+if not __package__:
+    from concession import suggest_counter
     from llm_service import get_agent_reply_safe
     from prompts import (
         analyze_history,
@@ -29,7 +31,8 @@ try:
         format_price,
         normalize_personality,
     )
-except ImportError:  # pragma: no cover - fallback when imported as backend.agents
+else:
+    from backend.concession import suggest_counter
     from backend.llm_service import get_agent_reply_safe
     from backend.prompts import (
         analyze_history,
@@ -43,6 +46,7 @@ except ImportError:  # pragma: no cover - fallback when imported as backend.agen
 
 
 VALID_ACTIONS = {"ACCEPT", "COUNTER", "REJECT"}
+logger = logging.getLogger("uvicorn.error")
 
 _PERSONALITY_STEP_RATES: dict[str, float] = {
     "aggressive": 0.15,
@@ -91,6 +95,7 @@ class BaseNegotiationAgent:
         self.private_info = private_info
         self.name = name or self.role.capitalize()
         self._llm_fn = llm_fn or get_agent_reply_safe
+        self.fallback_used = False
 
     def build_prompt(self, history: Sequence[Mapping[str, Any]] | None) -> str:
         raise NotImplementedError
@@ -149,10 +154,8 @@ class BaseNegotiationAgent:
                 return None, (
                     f"Counterparty offer {format_price(last_opponent_offer)} violates {self.role} limits."
                 )
-            if parsed_offer is not None and not self._is_offer_within_limits(parsed_offer):
-                return None, (
-                    f"LLM accept offer {format_price(parsed_offer)} violates {self.role} limits."
-                )
+            if raw_reply.get("offer") not in (None, {}) and parsed_offer != last_opponent_offer:
+                return None, "ACCEPT must match the counterparty's latest offer."
             accepted_offer = _normalize_number(last_opponent_offer)
             return {
                 "action": "ACCEPT",
@@ -216,12 +219,16 @@ class BaseNegotiationAgent:
         try:
             raw_reply = self._llm_fn(prompt, system_instruction=system_instruction)
         except Exception as exc:
+            self.fallback_used = True
+            logger.warning("Agent fallback role=%s error_type=%s", self.role, type(exc).__name__)
             return self._fallback_response(analysis, f"LLM invocation raised an exception: {exc}")
 
         converted, error_reason = self._validate_and_convert_reply(raw_reply, analysis)
         if converted is not None:
             return converted
 
+        self.fallback_used = True
+        logger.warning("Agent fallback role=%s invalid_or_failed_reply", self.role)
         return self._fallback_response(analysis, error_reason or "Invalid LLM response.")
 
 
@@ -314,7 +321,6 @@ class BuyerAgent(BaseNegotiationAgent):
             }
 
         anchor = last_own_offer if last_own_offer is not None else self.target_price
-        ceiling = min(self.max_budget, last_opponent_offer)
 
         if anchor >= self.max_budget:
             if last_opponent_offer <= self.max_budget:
@@ -335,10 +341,9 @@ class BuyerAgent(BaseNegotiationAgent):
                 "reason": f"Fallback rejected offer exceeding max_budget ({failure_reason})",
             }
 
-        gap = ceiling - anchor
         min_step = (self.max_budget - self.target_price) * 0.20
-        proposed = anchor + max(gap * step_rate, min_step, 1.0)
-        proposed = min(proposed, self.max_budget)
+        proposed = suggest_counter("buyer", anchor, last_opponent_offer,
+                                   self.max_budget, step_rate, max(min_step, 1.0))
 
         if last_opponent_offer <= self.max_budget and proposed >= last_opponent_offer:
             accepted = _normalize_number(last_opponent_offer)
@@ -459,7 +464,6 @@ class SellerAgent(BaseNegotiationAgent):
             }
 
         anchor = last_own_offer if last_own_offer is not None else self.asking_price
-        floor = max(self.min_price, last_opponent_offer)
 
         if anchor <= self.min_price:
             if last_opponent_offer >= self.min_price:
@@ -480,10 +484,9 @@ class SellerAgent(BaseNegotiationAgent):
                 "reason": f"Fallback rejected offer below min_price ({failure_reason})",
             }
 
-        gap = anchor - floor
         min_step = (self.asking_price - self.min_price) * 0.20
-        proposed = anchor - max(gap * step_rate, min_step, 1.0)
-        proposed = max(proposed, self.min_price)
+        proposed = suggest_counter("seller", anchor, last_opponent_offer,
+                                   self.min_price, step_rate, max(min_step, 1.0))
 
         if last_opponent_offer >= self.min_price and proposed <= last_opponent_offer:
             accepted = _normalize_number(last_opponent_offer)

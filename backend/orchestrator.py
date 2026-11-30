@@ -40,9 +40,12 @@ The evaluator may also return a dataclass/object with the same fields.
 from __future__ import annotations
 
 import copy
+import logging
 from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger("uvicorn.error")
 
 
 class NegotiationOrchestrator:
@@ -203,8 +206,11 @@ class NegotiationOrchestrator:
             raise RuntimeError("No speaker is scheduled for this turn")
 
         agent = self._agent_for(speaker)
+        logger.info("Negotiation turn starting round=%s speaker=%s", self.current_round, speaker)
         response = self._normalise_agent_response(agent.respond(self._history_snapshot()))
-        result = self._evaluate_response(response)
+        result = self._evaluate_response(response, speaker)
+        logger.info("Negotiation turn complete round=%s speaker=%s decision=%s",
+                    self.current_round, speaker, result["decision"])
 
         self._record_turn(speaker, response, result)
 
@@ -268,7 +274,7 @@ class NegotiationOrchestrator:
 
         return data
 
-    def _evaluate_response(self, response: Dict[str, Any]) -> Dict[str, Any]:
+    def _evaluate_response(self, response: Dict[str, Any], speaker: str) -> Dict[str, Any]:
         if self.evaluator is None:
             return {
                 "decision": response["action"],
@@ -276,7 +282,12 @@ class NegotiationOrchestrator:
                 "offer": response.get("offer"),
             }
 
-        result = self.evaluator.evaluate(dict(response))
+        evaluation_input = dict(response)
+        evaluation_input["speaker"] = speaker
+        evaluation_input["opponent_offer"] = self._copy_value(
+            self._last_offer_by_speaker[self._other_speaker(speaker)]
+        )
+        result = self.evaluator.evaluate(evaluation_input)
         return self._normalise_evaluator_result(result)
 
     @classmethod
@@ -327,6 +338,7 @@ class NegotiationOrchestrator:
         self.history.append(
             {
                 "round": self.current_round,
+                "turn": self.turn_count,
                 "speaker": speaker,
                 "message": response.get("message", ""),
                 "offer": self._copy_value(response.get("offer")),
@@ -345,9 +357,8 @@ class NegotiationOrchestrator:
             }
         )
 
-        self._remember_offer(speaker, response.get("offer"))
-        if not self._has_offer(response.get("offer")):
-            self._remember_offer(speaker, result.get("offer"))
+        if result["decision"] == "COUNTER":
+            self._remember_offer(speaker, result.get("offer", response.get("offer")))
 
     def _remember_offer(self, speaker: str, offer: Any) -> None:
         if not self._has_offer(offer):
@@ -368,6 +379,8 @@ class NegotiationOrchestrator:
         result: Dict[str, Any],
     ) -> bool:
         decision = result["decision"]
+        if decision in {"ACCEPT", "REJECT"} and self.turn_count % 2 == 0:
+            self.rounds_completed += 1
 
         if decision == "ACCEPT":
             self.status = self.AGREEMENT_REACHED

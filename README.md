@@ -16,7 +16,7 @@ The platform provides an interactive space where users can explore negotiation s
 
 It aims to make negotiation training more accessible through structured simulations, performance analysis, and interactive learning resources.
 
-> **Current implementation:** This version provides the frontend experience with demonstration data and simulated negotiation interactions. Live LLM-powered autonomous agents and backend integrations are planned for future development.
+> **Current implementation:** AI-vs-AI runs through the Python backend as a single-price negotiation. Human-vs-AI and performance analytics remain demos. Scenario names are supplied to the agents, but multi-issue negotiations and selected agent profiles are not implemented.
 
 ## 🎯 Project Objectives
 
@@ -173,6 +173,28 @@ Visit:
 http://localhost:5173/
 ```
 
+**6. Start the backend** (in a second terminal, from the project root)
+
+Start a local MongoDB server, then configure `backend\.env` from `backend\.env.example`.
+Set `MONGODB_URI` and provide a Google AI Studio `GEMINI_API_KEY` for live model replies.
+Without a working Gemini connection the agents use a reported rule-based fallback.
+
+```powershell
+cd backend
+python -m pip install -r requirements.txt
+uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+In Simulation Mode choose AI vs AI, enter the arena, set the price limits and run the negotiation. The API uses `POST /api/negotiation/run`; `GET /health` checks MongoDB connectivity. The frontend defaults to `http://127.0.0.1:8000`; set `VITE_API_URL` before starting Vite to override it. The API currently permits frontend origins `localhost:5173` and `127.0.0.1:5173`.
+
+The backend terminal logs negotiation preflight/POST status, turn progress, Gemini attempts and MongoDB save progress. These diagnostic logs omit request bodies, prompts, offers and API keys. If a request stalls, check the last log entry; no preflight log indicates that the request did not reach this backend process.
+
+Run the backend's branch-specific tests from the project root:
+
+```powershell
+python -m pytest -q backend\tests\test_agents.py backend\tests\test_orchestrator.py backend\tests\test_member4_integration.py
+```
+
 ## 🔄 Application Workflow
 
 ```text
@@ -195,16 +217,14 @@ Learning Center
 
 ## 🚀 Future Enhancements
 
-- Integration of LLM-powered autonomous negotiation agents.
 - Real-time multi-agent communication.
 - Advanced agent personas, goals, and constraints.
-- Human-vs-AI and AI-vs-AI live simulations.
+- Live Human-vs-AI simulations.
 - Multi-issue negotiation and hidden-information scenarios.
 - Negotiation replay and strategy analysis.
 - Explainable decision summaries.
 - Deadlock detection and recovery mechanisms.
 - Personalised negotiation coaching.
-- Backend integration and persistent database storage.
 - Simulation performance monitoring and optimisation.
 
 ## 🎓 Project Significance

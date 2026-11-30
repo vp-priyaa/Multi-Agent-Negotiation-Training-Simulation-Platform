@@ -19,10 +19,14 @@ If the API fails or the answer is invalid after all retries, it raises LLMError
 (or returns a safe fallback reply when you call get_agent_reply_safe).
 """
 import json
+import logging
 import re
 import time
 
-import config
+if __package__:
+    from . import config
+else:
+    import config
 
 
 class LLMError(Exception):
@@ -30,6 +34,7 @@ class LLMError(Exception):
 
 
 _client = None
+logger = logging.getLogger("uvicorn.error")
 
 
 def _get_client():
@@ -58,17 +63,27 @@ def call_gemini(prompt: str, system_instruction: str | None = None, json_mode: b
     for model in dict.fromkeys([config.GEMINI_MODEL, config.GEMINI_FALLBACK_MODEL]):  # primary, then fallback
         delay = config.RETRY_DELAY_SECONDS
         for attempt in range(1, config.MAX_RETRIES + 1):
+            started = time.monotonic()
+            logger.info("Gemini attempt starting model=%s attempt=%s/%s timeout=%ss",
+                        model, attempt, config.MAX_RETRIES, config.REQUEST_TIMEOUT_SECONDS)
             try:
                 response = _get_client().models.generate_content(model=model, contents=prompt, config=cfg)
                 text = (response.text or "").strip()
                 if text:
+                    logger.info("Gemini attempt complete model=%s elapsed=%.2fs",
+                                model, time.monotonic() - started)
                     return text
                 last_error = LLMError(f"Empty response from {model}")
+                logger.warning("Gemini returned empty response model=%s elapsed=%.2fs",
+                               model, time.monotonic() - started)
             except Exception as exc:  # network, quota, rate limit, bad key, model not found ...
                 last_error = exc
+                logger.warning("Gemini attempt failed model=%s error_type=%s elapsed=%.2fs",
+                               model, type(exc).__name__, time.monotonic() - started)
                 if "API key" in str(exc) or "PERMISSION_DENIED" in str(exc):
                     raise LLMError(f"Gemini rejected the API key: {exc}") from exc
             if attempt < config.MAX_RETRIES:
+                logger.info("Gemini retry waiting %.2fs", delay)
                 time.sleep(delay)
                 delay *= 2
     raise LLMError(f"Gemini request failed after retries: {last_error}")
@@ -125,6 +140,7 @@ def get_agent_reply(prompt: str, system_instruction: str | None = None) -> dict:
             return validate_reply(parse_json(text))
         except LLMError as exc:
             last_error = exc
+            logger.warning("Gemini response validation failed; retrying if attempts remain")
             current_prompt = (
                 f"{prompt}\n\nYour previous answer was invalid ({exc}). Reply again with ONLY a JSON object "
                 'with keys "decision" (accept, counter or reject), "offer" (object), "message" and "reasoning".'

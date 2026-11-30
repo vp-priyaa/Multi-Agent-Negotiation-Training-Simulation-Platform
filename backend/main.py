@@ -1,5 +1,7 @@
 ﻿
 from datetime import datetime, timezone
+import logging
+import time
 from typing import Any
 
 from bson import ObjectId
@@ -7,16 +9,16 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from agents import BuyerAgent, SellerAgent
-from evaluator import RuleBasedEvaluator
-from orchestrator import NegotiationOrchestrator
-
-from database import (
-    client,
-    negotiations_collection,
-    history_collection,
-    evaluations_collection
-)
+if __package__:
+    from .agents import BuyerAgent, SellerAgent
+    from .evaluator import RuleBasedEvaluator
+    from .orchestrator import NegotiationOrchestrator
+    from .database import client, negotiations_collection, history_collection, evaluations_collection
+else:
+    from agents import BuyerAgent, SellerAgent
+    from evaluator import RuleBasedEvaluator
+    from orchestrator import NegotiationOrchestrator
+    from database import client, negotiations_collection, history_collection, evaluations_collection
 
 
 # ==================================================
@@ -29,6 +31,8 @@ app = FastAPI(
     version="1.0.0"
 )
 
+logger = logging.getLogger("uvicorn.error")
+
 
 # ==================================================
 # CORS CONFIGURATION
@@ -36,11 +40,34 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173"],
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def log_negotiation_request(request, call_next):
+    if request.url.path != "/api/negotiation/run":
+        return await call_next(request)
+    started = time.monotonic()
+    logger.info(
+        "Negotiation HTTP start method=%s origin=%r preflight_method=%r",
+        request.method, request.headers.get("origin"),
+        request.headers.get("access-control-request-method"),
+    )
+    try:
+        response = await call_next(request)
+    except Exception as error:
+        logger.error("Negotiation HTTP failed method=%s error_type=%s elapsed=%.2fs",
+                     request.method, type(error).__name__, time.monotonic() - started)
+        raise
+    logger.info(
+        "Negotiation HTTP complete method=%s status=%s cors_origin=%r elapsed=%.2fs",
+        request.method, response.status_code,
+        response.headers.get("access-control-allow-origin"), time.monotonic() - started,
+    )
+    return response
 
 
 # ==================================================
@@ -54,11 +81,11 @@ class NegotiationRequest(BaseModel):
         min_length=1
     )
 
-    target_price: float = Field(default=40000, gt=0)
-    max_budget: float = Field(default=45000, gt=0)
+    target_price: float = Field(default=40000, gt=0, allow_inf_nan=False)
+    max_budget: float = Field(default=45000, gt=0, allow_inf_nan=False)
 
-    asking_price: float = Field(default=60000, gt=0)
-    min_price: float = Field(default=40000, gt=0)
+    asking_price: float = Field(default=60000, gt=0, allow_inf_nan=False)
+    min_price: float = Field(default=40000, gt=0, allow_inf_nan=False)
 
     max_rounds: int = Field(default=5, ge=1, le=20)
 
@@ -141,6 +168,7 @@ def health():
 @app.post("/api/negotiation/run")
 def run_negotiation(request: NegotiationRequest):
 
+    logger.info("Negotiation starting max_rounds=%s", request.max_rounds)
     # Validate buyer prices
 
     if request.target_price > request.max_budget:
@@ -157,15 +185,6 @@ def run_negotiation(request: NegotiationRequest):
         raise HTTPException(
             status_code=400,
             detail="Seller minimum price cannot exceed asking price"
-        )
-
-    # Check price overlap
-
-    if request.min_price > request.max_budget:
-
-        raise HTTPException(
-            status_code=400,
-            detail="There is no possible price overlap between buyer and seller"
         )
 
     negotiation_id = None
@@ -202,7 +221,10 @@ def run_negotiation(request: NegotiationRequest):
         # CREATE EVALUATOR
         # ------------------------------------------
 
-        evaluator = RuleBasedEvaluator()
+        evaluator = RuleBasedEvaluator(
+            buyer_max_budget=request.max_budget,
+            seller_min_price=request.min_price,
+        )
 
         # ------------------------------------------
         # CREATE ORCHESTRATOR
@@ -221,6 +243,10 @@ def run_negotiation(request: NegotiationRequest):
         # ------------------------------------------
 
         result = orchestrator.run_negotiation()
+        logger.info("Negotiation finished status=%s turns=%s; starting MongoDB writes",
+                    result["status"], result["turns"])
+        if buyer.fallback_used or seller.fallback_used:
+            result["warnings"] = ["Gemini failed or returned invalid data; fallback negotiation was used."]
 
         created_at = datetime.now(timezone.utc)
 
@@ -323,6 +349,7 @@ def run_negotiation(request: NegotiationRequest):
 
         result["message"] = "Negotiation completed and saved successfully"
 
+        logger.info("Negotiation MongoDB writes complete")
         return serialize_data(result)
 
     except Exception as error:

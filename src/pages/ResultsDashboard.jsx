@@ -24,6 +24,26 @@ export default function ResultsDashboard() {
     }
   }, []);
 
+  if (result?.demo === false) {
+    return (
+      <div className="results-page">
+        <header className="results-heading"><h1>Negotiation Results</h1></header>
+        <section className="results-summary">
+          <div><span>Scenario</span><h2>{result.scenario}</h2></div>
+          <div><span>Status</span><h2>{result.status}</h2><p>{result.outcome}</p></div>
+          <div><span>Rounds used</span><h2>{result.rounds}</h2></div>
+          <div><span>Final offer</span><h2>{result.finalOffer == null ? "None" : `₹${Number(result.finalOffer).toLocaleString("en-IN")}`}</h2></div>
+        </section>
+        {result.warnings?.map((warning) => <p role="alert" key={warning}>{warning}</p>)}
+        <p>Performance scores are not calculated for backend negotiations.</p>
+        <div className="results-actions">
+          <button onClick={() => navigate("/arena")}><ArrowLeft size={17} /> Back to Arena</button>
+          <button onClick={() => navigate("/simulation")}><RotateCcw size={17} /> New Simulation</button>
+        </div>
+      </div>
+    );
+  }
+
   const scenario = result?.scenario || simulation?.scenario || "Salary Negotiation";
   const outcome = result?.outcome || "Demo report";
   const score = result?.score ?? 82;

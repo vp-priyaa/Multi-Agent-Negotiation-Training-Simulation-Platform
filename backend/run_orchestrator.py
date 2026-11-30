@@ -51,7 +51,7 @@ def demonstration() -> None:
     )
 
     # ── Evaluator ──────────────────────────────────────────────────
-    evaluator = RuleBasedEvaluator()
+    evaluator = RuleBasedEvaluator(buyer_max_budget=45_000, seller_min_price=40_000)
 
     # ── Orchestrator ───────────────────────────────────────────────
     orch = NegotiationOrchestrator(

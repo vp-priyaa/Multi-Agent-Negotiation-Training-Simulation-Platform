@@ -38,11 +38,6 @@ export default function SimulationMode() {
   };
 
   const startSimulation = () => {
-    if (mode === "ai" && agents.length < 2) {
-      alert("Select at least two AI agents.");
-      return;
-    }
-
     const simulation = {
       mode,
       scenario,
@@ -50,9 +45,10 @@ export default function SimulationMode() {
       agents,
       status: "running",
       startedAt: new Date().toISOString(),
-      demo: true,
+      demo: mode === "human",
     };
 
+    sessionStorage.removeItem("negotiation-result");
     sessionStorage.setItem(
       "active-negotiation-simulation",
       JSON.stringify(simulation)
@@ -75,7 +71,7 @@ export default function SimulationMode() {
 
         <span className="demo-badge">
           <span className="demo-dot" />
-          DEMO ENGINE
+          {mode === "human" ? "DEMO ENGINE" : "AI PRICE ENGINE"}
         </span>
       </div>
 
@@ -118,7 +114,7 @@ export default function SimulationMode() {
             <h3>Human vs AI</h3>
             <p>
               Take the negotiator's seat and practise your skills
-              against AI-powered agents.
+              against locally simulated responses.
             </p>
 
             <div className="mode-footer">
@@ -141,8 +137,8 @@ export default function SimulationMode() {
             <span className="mode-tag">OBSERVATION</span>
             <h3>AI vs AI</h3>
             <p>
-              Watch multiple AI agents exchange offers,
-              counteroffers, and negotiation strategies.
+              Run a single-price negotiation between backend agents.
+              Selected profiles are not yet connected.
             </p>
 
             <div className="mode-footer">
@@ -187,7 +183,7 @@ export default function SimulationMode() {
           <span className="step-number green-step">03</span>
           <div>
             <h2>Select AI Agents</h2>
-            <p>Choose the participants for your simulation.</p>
+            <p>Profile selections are for demonstration and are not connected to the backend.</p>
           </div>
         </div>
 
@@ -225,11 +221,6 @@ export default function SimulationMode() {
           </div>
         )}
 
-        {mode === "ai" && agents.length < 2 && (
-          <div className="simulation-validation">
-            Please select at least two AI agents for AI vs AI mode.
-          </div>
-        )}
       </section>
 
       <section className="simulation-panel">
@@ -310,8 +301,9 @@ export default function SimulationMode() {
             <div>
               <h3>Configuration saved successfully!</h3>
               <p>
-                This is a demo configuration. The live AI negotiation
-                engine will be connected in a later phase.
+                {mode === "human"
+                  ? "Human vs AI uses locally simulated responses."
+                  : "Set price limits and run the backend negotiation in the arena."}
               </p>
               <button onClick={() => navigate("/arena")}>
                 Continue to Negotiation Arena
