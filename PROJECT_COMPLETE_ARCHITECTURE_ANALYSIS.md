@@ -1,4 +1,4 @@
-# PROJECT COMPLETE ARCHITECTURE ANALYSIS
+# PROJECT COMPLETE ARCHITECTURE ANALYSIS.
 
 **Project:** Multi-Agent Negotiation Training & Simulation Platform  
 **Product name in the UI:** Pactora  
