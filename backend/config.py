@@ -11,8 +11,8 @@ GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 
 # Model names change over time. Check the current list at https://ai.google.dev/gemini-api/docs/models
 # and override these in .env if needed, no code change required.
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
-GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
+GEMINI_FALLBACK_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 
 TEMPERATURE = float(os.getenv("GEMINI_TEMPERATURE", "0.7"))
 MAX_RETRIES = int(os.getenv("GEMINI_MAX_RETRIES", "3"))            # attempts per request
