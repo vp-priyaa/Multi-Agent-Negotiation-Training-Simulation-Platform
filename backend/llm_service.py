@@ -23,6 +23,7 @@ import re
 import time
 
 import config
+from token_tracker import tracker
 
 
 class LLMError(Exception):
@@ -60,6 +61,7 @@ def call_gemini(prompt: str, system_instruction: str | None = None, json_mode: b
         for attempt in range(1, config.MAX_RETRIES + 1):
             try:
                 response = _get_client().models.generate_content(model=model, contents=prompt, config=cfg)
+                tracker.record(response, model)
                 text = (response.text or "").strip()
                 if text:
                     return text

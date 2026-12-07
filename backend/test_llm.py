@@ -34,6 +34,8 @@ def live_test():
         'Reply as JSON with keys decision, offer (price), message, reasoning.',
         system_instruction="You are a negotiation agent. Reply with JSON only.")
     print(reply)
+    from token_tracker import tracker
+    print(tracker.report())
 
 if __name__ == "__main__":
     live_test() if "live" in sys.argv else offline_tests()
