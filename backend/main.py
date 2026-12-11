@@ -1,7 +1,7 @@
 ﻿"""Member 5: FastAPI application for the Pactora negotiation platform."""
 
 from typing import Any, Dict
-
+from token_tracker import tracker
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -75,6 +75,10 @@ def run_negotiation(req: NegotiationRequest) -> Dict[str, Any]:
             max_rounds=req.max_rounds,
             starting_speaker=req.starting_speaker,
         )
-        return orch.run_negotiation()
+        run_id = tracker.start_run()
+        result = orch.run_negotiation()
+        result["usage"] = tracker.summary(run_id)
+        print(tracker.report(run_id))
+        return result
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))

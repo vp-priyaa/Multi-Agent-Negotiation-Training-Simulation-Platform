@@ -11,6 +11,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { runNegotiation, buildPayload } from "../api";
+import TokenUsage from "../TokenUsage";
 
 const FALLBACK_AGENTS = [
   { id: "f1", name: "Alex Morgan", personality: "Aggressive", minimum: "75000", maximum: "120000", communication: "Direct and assertive" },
@@ -51,6 +52,7 @@ export default function NegotiationArena() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [aiRun, setAiRun] = useState(false);
+  const [usage, setUsage] = useState(null);
 
   const [round, setRound] = useState(1);
   const [offer, setOffer] = useState(50000);
@@ -147,6 +149,7 @@ export default function NegotiationArena() {
 
     setRunning(true);
     setAiRun(true);
+    setUsage(null);
     setStatus("Negotiation in progress");
     setHistory([
       {
@@ -185,6 +188,7 @@ export default function NegotiationArena() {
 
       const fullHistory = [...turns, summary];
       setHistory(fullHistory);
+      setUsage(result.usage || null);
       setRound(result.current_round || turns.length);
       setMaxRoundsState(result.max_rounds || maxRounds);
       if (finalOffer != null) setOffer(finalOffer);
@@ -202,6 +206,7 @@ export default function NegotiationArena() {
           completedAt: new Date().toISOString(),
           finalOffer: finalOffer != null ? Number(finalOffer) : null,
           conversation: fullHistory,
+          usage: result.usage || null,
           demo: false,
         })
       );
@@ -224,6 +229,7 @@ export default function NegotiationArena() {
     setMessage("");
     setError("");
     setAiRun(false);
+    setUsage(null);
     setStatus("Negotiation in progress");
     setMaxRoundsState(simulation?.rounds || 5);
     setHistory([WELCOME]);
@@ -324,6 +330,8 @@ export default function NegotiationArena() {
               The negotiation ended without an agreement. Restart to try different agents.
             </div>
           )}
+
+          {aiRun && !running && <TokenUsage usage={usage} />}
         </section>
 
         <aside className="arena-sidebar">

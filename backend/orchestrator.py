@@ -43,7 +43,7 @@ import copy
 from collections.abc import Mapping
 from dataclasses import asdict, is_dataclass
 from typing import Any, Dict, List, Optional
-
+from token_tracker import tracker
 
 class NegotiationOrchestrator:
     """Run a buyer-versus-seller negotiation from start to termination."""
@@ -203,7 +203,9 @@ class NegotiationOrchestrator:
             raise RuntimeError("No speaker is scheduled for this turn")
 
         agent = self._agent_for(speaker)
-        response = self._normalise_agent_response(agent.respond(self._history_snapshot()))
+        with tracker.turn(self.current_round, speaker):
+            raw_response = agent.respond(self._history_snapshot())
+        response = self._normalise_agent_response(raw_response)
         result = self._evaluate_response(response)
 
         self._record_turn(speaker, response, result)
